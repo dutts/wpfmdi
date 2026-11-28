@@ -246,15 +246,16 @@ namespace WPF.MDI
 		}
 
 		/// <summary>
-		/// Re-merges the theme dictionary once initialisation completes.
+		/// Re-merges the theme dictionary when initialisation ends.
 		/// XAML such as <c>&lt;mdi:MdiContainer.Resources&gt;</c> replaces the
-		/// <see cref="FrameworkElement.Resources"/> dictionary after the constructor has
-		/// merged the theme, so the theme must be merged again.
+		/// <see cref="FrameworkElement.Resources"/> dictionary between <c>BeginInit</c> and
+		/// <c>EndInit</c>, after the constructor has merged the theme, so the theme must be merged again.
+		/// <c>EndInit</c> is used rather than <c>OnInitialized</c> because the constructor already marks
+		/// the container as initialised, so <c>OnInitialized</c> does not run again.
 		/// </summary>
-		/// <param name="e">The event data.</param>
-		protected override void OnInitialized(EventArgs e)
+		public override void EndInit()
 		{
-			base.OnInitialized(e);
+			base.EndInit();
 			EnsureThemeDictionary();
 		}
 

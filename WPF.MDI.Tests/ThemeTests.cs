@@ -100,17 +100,16 @@ namespace WPF.MDI.Tests
 		}
 
 		[Test]
-		public void CodeConstructedContainer_IsNotInitialisedUntilEndInit()
+		public void ReplacingResourcesBetweenBeginInitAndEndInit_ReMergesTheme()
 		{
 			MdiContainer container = new MdiContainer();
 
-			Assert.That(container.IsInitialized, Is.False,
-				"A code-constructed container is already initialised by its constructor, so EndInit will not raise OnInitialized.");
-
 			container.BeginInit();
+			container.Resources = new ResourceDictionary();
 			container.EndInit();
 
-			Assert.That(container.IsInitialized, Is.True);
+			Assert.That(WpfTestHelper.ThemeDictionaries(container), Has.Length.EqualTo(1));
+			Assert.That(WpfTestHelper.IsTheme(WpfTestHelper.ThemeDictionary(container), "Aero.xaml"), Is.True);
 		}
 
 		[Test]
