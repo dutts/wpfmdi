@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Markup;
 using NUnit.Framework;
 using WPF.MDI;
 
@@ -84,16 +85,32 @@ namespace WPF.MDI.Tests
 		}
 
 		[Test]
-		public void ReplacingResourcesDuringInitialisation_ReMergesTheme()
+		public void XamlResourcesPropertyElement_KeepsTheme()
 		{
-			MdiContainer container = new MdiContainer();
+			const string xaml =
+				"<mdi:MdiContainer xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+				"xmlns:mdi=\"clr-namespace:WPF.MDI;assembly=WPF.MDI\">" +
+				"<mdi:MdiContainer.Resources><ResourceDictionary /></mdi:MdiContainer.Resources>" +
+				"</mdi:MdiContainer>";
 
-			container.BeginInit();
-			container.Resources = new ResourceDictionary();
-			container.EndInit();
+			MdiContainer container = (MdiContainer)XamlReader.Parse(xaml);
 
 			Assert.That(WpfTestHelper.ThemeDictionaries(container), Has.Length.EqualTo(1));
 			Assert.That(WpfTestHelper.IsTheme(WpfTestHelper.ThemeDictionary(container), "Aero.xaml"), Is.True);
+		}
+
+		[Test]
+		public void CodeConstructedContainer_IsNotInitialisedUntilEndInit()
+		{
+			MdiContainer container = new MdiContainer();
+
+			Assert.That(container.IsInitialized, Is.False,
+				"A code-constructed container is already initialised by its constructor, so EndInit will not raise OnInitialized.");
+
+			container.BeginInit();
+			container.EndInit();
+
+			Assert.That(container.IsInitialized, Is.True);
 		}
 
 		[Test]
