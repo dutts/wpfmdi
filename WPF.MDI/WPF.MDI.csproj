@@ -21,4 +21,7 @@
     <Resource Include="Themes\Aero.xaml;Themes\Luna.xaml;Themes\**\*.png" />
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WPF.MDI.Tests" />
+  </ItemGroup>
 </Project>

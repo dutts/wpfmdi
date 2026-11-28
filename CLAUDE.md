@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-WPF.MDI is a WPF control library that adds Windows Forms–style Multiple Document Interface (MDI) windows to WPF. It was migrated from CodePlex (originally written by xadet and stbear, 2009–2010) and is Apache-2.0 licensed. The solution contains the library (`WPF.MDI/`) and a demo app (`Example/`). There are no automated tests.
+WPF.MDI is a WPF control library that adds Windows Forms–style Multiple Document Interface (MDI) windows to WPF. It was migrated from CodePlex (originally written by xadet and stbear, 2009–2010) and is Apache-2.0 licensed. The solution contains the library (`WPF.MDI/`) and a demo app (`Example/`). NUnit tests live in `WPF.MDI.Tests/` and run only on Windows (CI).
 
 ## Build
 
@@ -12,11 +12,14 @@ SDK-style projects. The library multi-targets `net462` and `net10.0-windows`; th
 
 ```sh
 dotnet build WPF.MDI.sln -c Release
+dotnet test WPF.MDI.sln -c Release
+dotnet test WPF.MDI.Tests --filter "FullyQualifiedName~CloseAllTests.Clear_ResetsActiveChild"
 dotnet pack WPF.MDI/WPF.MDI.csproj -c Release --no-build -o artifacts
 ```
 
 - `EnableWindowsTargeting` is set, so the solution **compiles on macOS/Linux**, but WPF cannot run there. Running the Example (`dotnet run --project Example`) and any behavioural verification needs Windows.
-- CI (`.github/workflows/build.yml`) builds and packs on `windows-latest` and uploads the `.nupkg` as an artifact. It does not publish.
+- CI (`.github/workflows/build.yml`) builds, tests and packs on `windows-latest`, and uploads the `.nupkg` and `.trx` test results as artifacts. It does not publish.
+- Tests are STA (`[Apartment(ApartmentState.STA)]`), must not create an `Application`, and pump the dispatcher via `WpfTestHelper.DoEvents()` after showing windows.
 - The `WPF.MDI` package ID on nuget.org belongs to an unrelated fork, so publishing needs a different `PackageId`.
 
 ## Architecture
@@ -29,7 +32,7 @@ Two public controls, tightly coupled through internal members:
 ### Themes and template contract
 
 - `Themes/Generic.xaml` is a compiled `Page` used as the default style (via `ThemeInfo` in `Properties/AssemblyInfo.cs`).
-- `Themes/Aero.xaml` and `Themes/Luna.xaml` and their PNGs are deliberately **`Resource`** items (loose XAML), not `Page`. `MdiContainer.ThemeValueChanged` loads them at runtime through `/WPF.MDI;component/Themes/*.xaml` pack URIs and merges them into **`Application.Current.Resources`** through a static field. Theme state is therefore process-wide, and selecting `ThemeType.Generic` just removes the merged dictionary. Keep these as `Resource` items if you change the csproj.
+- `Themes/Aero.xaml` and `Themes/Luna.xaml` and their PNGs are deliberately **`Resource`** items (loose XAML), not `Page`. `MdiContainer.ThemeValueChanged` loads them at runtime through `/WPF.MDI;component/Themes/*.xaml` pack URIs and merges them into **that container's own `Resources.MergedDictionaries`** at index 0, so the theme has the lowest precedence there. `OnInitialized` merges it again, because XAML `<mdi:MdiContainer.Resources>` replaces the dictionary after the constructor runs. Selecting `ThemeType.Generic` just removes the merged dictionary. Never use `Application.Current`, because it is null in non-WPF hosts such as WinForms. Keep these as `Resource` items if you change the csproj.
 - A custom theme's `MdiChild` template must provide the named parts that `MdiChild.OnApplyTemplate` looks up with `Template.FindName`: `MinimizeButton`, `MaximizeButton`, `CloseButton`, `ButtonsPanel`, `DragThumb`, and the eight `Resize*` thumbs (`ResizeLeft`, `ResizeTopLeft`, `ResizeTop`, `ResizeTopRight`, `ResizeRight`, `ResizeBottomRight`, `ResizeBottom`, `ResizeBottomLeft`).
 
 ## Conventions

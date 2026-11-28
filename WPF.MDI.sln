@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WPF.MDI", "WPF.MDI\WPF.MDI.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Example", "Example\Example.csproj", "{1F896089-1817-4D8A-A352-83B13264FE75}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WPF.MDI.Tests", "WPF.MDI.Tests\WPF.MDI.Tests.csproj", "{E7D27678-5A3A-4F9B-A1C6-0A0F81E5B10F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{1F896089-1817-4D8A-A352-83B13264FE75}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1F896089-1817-4D8A-A352-83B13264FE75}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1F896089-1817-4D8A-A352-83B13264FE75}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E7D27678-5A3A-4F9B-A1C6-0A0F81E5B10F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E7D27678-5A3A-4F9B-A1C6-0A0F81E5B10F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E7D27678-5A3A-4F9B-A1C6-0A0F81E5B10F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E7D27678-5A3A-4F9B-A1C6-0A0F81E5B10F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
