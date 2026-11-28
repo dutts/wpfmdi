@@ -23,12 +23,6 @@ namespace WPF.MDI
 
 		#endregion
 
-		#region Static Members
-
-		private static ResourceDictionary currentResourceDictionary;
-
-		#endregion
-		
 		#region Dependency Properties
 
 		/// <summary>
@@ -172,6 +166,16 @@ namespace WPF.MDI
 		/// </summary>
 		private double _windowOffset;
 
+		/// <summary>
+		/// Scroll viewer hosting the window canvas.
+		/// </summary>
+		private ScrollViewer _scrollViewer;
+
+		/// <summary>
+		/// Theme dictionary merged into this container's resources; null for the generic theme.
+		/// </summary>
+		private ResourceDictionary _themeDictionary;
+
 		#endregion
 
 		#region Constructor
@@ -200,13 +204,13 @@ namespace WPF.MDI
 			_topPanel.Children.Add(new UIElement());
 			gr.Children.Add(_topPanel);
 
-			ScrollViewer sv = new ScrollViewer {
+			_scrollViewer = new ScrollViewer {
 				Content = _windowCanvas = new Canvas(),
 				HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
 				VerticalScrollBarVisibility = ScrollBarVisibility.Auto
 			};
-			gr.Children.Add(sv);
-			Grid.SetRow(sv, 1);
+			gr.Children.Add(_scrollViewer);
+			Grid.SetRow(_scrollViewer, 1);
 			Content = gr;
 
 			if (Environment.OSVersion.Version.Major > 5)
@@ -239,6 +243,32 @@ namespace WPF.MDI
 					}
 					break;
 			}
+		}
+
+		/// <summary>
+		/// Re-merges the theme dictionary when initialisation ends.
+		/// XAML such as <c>&lt;mdi:MdiContainer.Resources&gt;</c> replaces the
+		/// <see cref="FrameworkElement.Resources"/> dictionary between <c>BeginInit</c> and
+		/// <c>EndInit</c>, after the constructor has merged the theme, so the theme must be merged again.
+		/// <c>EndInit</c> is used rather than <c>OnInitialized</c> because the constructor already marks
+		/// the container as initialised, so <c>OnInitialized</c> does not run again.
+		/// </summary>
+		public override void EndInit()
+		{
+			base.EndInit();
+			EnsureThemeDictionary();
+		}
+
+		/// <summary>
+		/// Merges the current theme dictionary into this container's resources if it is not already present.
+		/// It is inserted at index 0, which gives the theme the lowest precedence among the merged
+		/// dictionaries, so styles a consumer places in the container's own resources (direct entries
+		/// or their own merged dictionaries) still override it.
+		/// </summary>
+		private void EnsureThemeDictionary()
+		{
+			if (_themeDictionary != null && !Resources.MergedDictionaries.Contains(_themeDictionary))
+				Resources.MergedDictionaries.Insert(0, _themeDictionary);
 		}
 
 		#endregion
@@ -362,13 +392,29 @@ namespace WPF.MDI
 						ActiveMdiChild = newChild;
 						if (newChild != null && oldChild.WindowState == WindowState.Maximized)
 							newChild.WindowState = WindowState.Maximized;
+
+						if (Children.Count == 0)
+							ResetEmptyContainerState();
 					}
 					break;
 				case NotifyCollectionChangedAction.Reset:
 					_windowCanvas.Children.Clear();
+					ResetEmptyContainerState();
 					break;
 			}
 			InvalidateSize();
+		}
+
+		/// <summary>
+		/// Restores the container's non-maximised state once no children remain.
+		/// </summary>
+		private void ResetEmptyContainerState()
+		{
+			ActiveMdiChild = null;
+			Buttons = null;
+			_scrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+			_scrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+			_windowOffset = 0;
 		}
 
 		#endregion
@@ -438,18 +484,21 @@ namespace WPF.MDI
 			if (max_mode)
 				mdiContainer.ActiveMdiChild.WindowState = WindowState.Normal;
 
-			if (currentResourceDictionary != null)
-				Application.Current.Resources.MergedDictionaries.Remove(currentResourceDictionary);
+			if (mdiContainer._themeDictionary != null)
+				mdiContainer.Resources.MergedDictionaries.Remove(mdiContainer._themeDictionary);
+			mdiContainer._themeDictionary = null;
 
 			switch (themeType)
 			{
 				case ThemeType.Luna:
-					Application.Current.Resources.MergedDictionaries.Add(currentResourceDictionary = new ResourceDictionary { Source = new Uri(@"/WPF.MDI;component/Themes/Luna.xaml", UriKind.Relative) });
+					mdiContainer._themeDictionary = new ResourceDictionary { Source = new Uri(@"/WPF.MDI;component/Themes/Luna.xaml", UriKind.Relative) };
 					break;
 				case ThemeType.Aero:
-					Application.Current.Resources.MergedDictionaries.Add(currentResourceDictionary = new ResourceDictionary { Source = new Uri(@"/WPF.MDI;component/Themes/Aero.xaml", UriKind.Relative) });
+					mdiContainer._themeDictionary = new ResourceDictionary { Source = new Uri(@"/WPF.MDI;component/Themes/Aero.xaml", UriKind.Relative) };
 					break;
 			}
+
+			mdiContainer.EnsureThemeDictionary();
 
 			//if (max_mode)
 			//    mdiContainer.ActiveMdiChild.WindowState = WindowState.Maximized;
@@ -637,8 +686,15 @@ namespace WPF.MDI
 			MdiChild newChild = (MdiChild)e.NewValue,
 				oldChild = (MdiChild)e.OldValue;
 
-			if (newChild == null || newChild == oldChild)
+			if (newChild == oldChild)
 				return;
+
+			if (newChild == null)
+			{
+				if (mdiContainer.MdiChildTitleChanged != null)
+					mdiContainer.MdiChildTitleChanged(mdiContainer, new RoutedEventArgs());
+				return;
+			}
 
 			if (oldChild != null &&  oldChild.WindowState == WindowState.Maximized)
 				newChild.WindowState = WindowState.Maximized;
