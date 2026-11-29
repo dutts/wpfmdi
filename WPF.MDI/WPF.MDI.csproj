@@ -5,7 +5,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>WPF.MDI</RootNamespace>
     <AssemblyName>WPF.MDI</AssemblyName>
-    <Version>1.1.1</Version>
+    <Version>2.0.0</Version>
     <Authors>xadet; stbear</Authors>
     <Copyright>2009 xadet, 2010 stbear</Copyright>
     <Description>A library to add the traditional Windows Forms Multiple Document Interface (MDI) features to WPF.</Description>
