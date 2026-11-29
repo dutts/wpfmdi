@@ -955,8 +955,9 @@ namespace WPF.MDI
 							}
 							Rect newWindowPlace;
 							bool occupied = true;
+							// At least one per row, otherwise a container narrower than a minimised window divides by zero.
 							int count = 0,
-								capacity = Convert.ToInt32(mdiContainer.ActualWidth) / MdiChild.MinimizedWidth;
+								capacity = Math.Max(1, Convert.ToInt32(mdiContainer.ActualWidth) / MdiChild.MinimizedWidth);
 							do
 							{
 								int row = count / capacity + 1,

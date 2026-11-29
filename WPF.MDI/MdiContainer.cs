@@ -140,9 +140,36 @@ namespace WPF.MDI
 
 		/// <summary>
 		/// Gets or sets the child elements.
+		/// Replacing the collection re-synchronises the displayed windows with the new collection.
 		/// </summary>
-		/// <value>The child elements.</value>
-		public ObservableCollection<MdiChild> Children { get; set; }
+		/// <value>The child elements. Null is not allowed.</value>
+		/// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
+		public ObservableCollection<MdiChild> Children
+		{
+			get { return _children; }
+			set
+			{
+				if (value == null)
+					throw new ArgumentNullException("value");
+				if (value == _children)
+					return;
+
+				_children.CollectionChanged -= Children_CollectionChanged;
+				_children = value;
+				_children.CollectionChanged += Children_CollectionChanged;
+
+				_windowCanvas.Children.Clear();
+				ResetEmptyContainerState();
+				foreach (MdiChild child in _children)
+					AddChild(child);
+				InvalidateSize();
+			}
+		}
+
+		/// <summary>
+		/// Backing field for <see cref="Children"/>.
+		/// </summary>
+		private ObservableCollection<MdiChild> _children;
 
 		private Canvas _windowCanvas;
 
@@ -188,8 +215,8 @@ namespace WPF.MDI
 			Background = Brushes.DarkGray;
 			Focusable = IsTabStop = false;
 
-			Children = new ObservableCollection<MdiChild>();
-			Children.CollectionChanged += Children_CollectionChanged;
+			_children = new ObservableCollection<MdiChild>();
+			_children.CollectionChanged += Children_CollectionChanged;
 
 			Grid gr = new Grid();
 			gr.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -364,25 +391,7 @@ namespace WPF.MDI
 			switch (e.Action)
 			{
 				case NotifyCollectionChangedAction.Add:
-					{
-						MdiChild mdiChild = Children[e.NewStartingIndex],
-							topChild = ActiveMdiChild;
-
-						// Must be subscribed first: MdiChild only moves its caption buttons into the menu row when it is already the active child.
-						mdiChild.Loaded += (s, a) => ActiveMdiChild = mdiChild;
-						if (topChild != null && topChild.WindowState == WindowState.Maximized)
-							mdiChild.Loaded += (s, a) => mdiChild.WindowState = WindowState.Maximized;
-
-						if (mdiChild.Position.X < 0 || mdiChild.Position.Y < 0)
-							mdiChild.Position = new Point(_windowOffset, _windowOffset);
-						_windowCanvas.Children.Add(mdiChild);
-
-						_windowOffset += WindowOffset;
-						if (_windowOffset + mdiChild.Width > ActualWidth)
-							_windowOffset = 0;
-						if (_windowOffset + mdiChild.Height > ActualHeight)
-							_windowOffset = 0;
-					}
+					AddChild(Children[e.NewStartingIndex]);
 					break;
 				case NotifyCollectionChangedAction.Remove:
 					{
@@ -404,6 +413,30 @@ namespace WPF.MDI
 					break;
 			}
 			InvalidateSize();
+		}
+
+		/// <summary>
+		/// Adds a child to the window canvas, wiring up activation and positioning it.
+		/// </summary>
+		/// <param name="mdiChild">The child to add.</param>
+		private void AddChild(MdiChild mdiChild)
+		{
+			MdiChild topChild = ActiveMdiChild;
+
+			// Must be subscribed first: MdiChild only moves its caption buttons into the menu row when it is already the active child.
+			mdiChild.Loaded += (s, a) => ActiveMdiChild = mdiChild;
+			if (topChild != null && topChild.WindowState == WindowState.Maximized)
+				mdiChild.Loaded += (s, a) => mdiChild.WindowState = WindowState.Maximized;
+
+			if (mdiChild.Position.X < 0 || mdiChild.Position.Y < 0)
+				mdiChild.Position = new Point(_windowOffset, _windowOffset);
+			_windowCanvas.Children.Add(mdiChild);
+
+			_windowOffset += WindowOffset;
+			if (_windowOffset + mdiChild.Width > ActualWidth)
+				_windowOffset = 0;
+			if (_windowOffset + mdiChild.Height > ActualHeight)
+				_windowOffset = 0;
 		}
 
 		/// <summary>
@@ -558,7 +591,8 @@ namespace WPF.MDI
 			for (int i = 0; i < minimizedWindows.Count; i++)
 			{
 				MdiChild mdiChild = minimizedWindows[i];
-				int capacity = Convert.ToInt32(mdiContainer.ActualWidth) / MdiChild.MinimizedWidth,
+				// At least one per row, otherwise a container narrower than a minimised window divides by zero.
+				int capacity = Math.Max(1, Convert.ToInt32(mdiContainer.ActualWidth) / MdiChild.MinimizedWidth),
 					row = i / capacity + 1,
 					col = i % capacity;
 				containerHeight = mdiContainer.InnerHeight - MdiChild.MinimizedHeight * row;
@@ -592,88 +626,64 @@ namespace WPF.MDI
 					}
 					break;
 				case MdiLayout.TileHorizontal:
-					{
-						int cols = (int)Math.Sqrt(normalWindows.Count),
-							rows = normalWindows.Count / cols;
-
-						List<int> col_count = new List<int>(); // windows per column
-						for (int i = 0; i < cols; i++)
-						{
-							if (normalWindows.Count % cols > cols - i - 1)
-								col_count.Add(rows + 1);
-							else
-								col_count.Add(rows);
-						}
-
-						double newWidth = mdiContainer.ActualWidth / cols,
-							newHeight = containerHeight / col_count[0],
-							offsetTop = 0,
-							offsetLeft = 0;
-
-						for (int i = 0, col_index = 0, prev_count = 0; i < normalWindows.Count; i++)
-						{
-							if (i >= prev_count + col_count[col_index])
-							{
-								prev_count += col_count[col_index++];
-								offsetLeft += newWidth;
-								offsetTop = 0;
-								newHeight = containerHeight / col_count[col_index];
-							}
-
-							MdiChild mdiChild = normalWindows[i];
-							if (mdiChild.Resizable)
-							{
-								mdiChild.Width = newWidth;
-								mdiChild.Height = newHeight;
-							}
-							mdiChild.Position = new Point(offsetLeft, offsetTop);
-							offsetTop += newHeight;
-						}
-					}
+					// With no normal windows (all minimised) there is nothing to tile; this previously divided by zero.
+					if (normalWindows.Count > 0)
+						TileInColumns(normalWindows, (int)Math.Sqrt(normalWindows.Count), mdiContainer.ActualWidth, containerHeight);
 					break;
 				case MdiLayout.TileVertical:
-					{
-						int rows = (int)Math.Sqrt(normalWindows.Count),
-							cols = normalWindows.Count / rows;
-
-						List<int> col_count = new List<int>(); // windows per column
-						for (int i = 0; i < cols; i++)
-						{
-							if (normalWindows.Count % cols > cols - i - 1)
-								col_count.Add(rows + 1);
-							else
-								col_count.Add(rows);
-						}
-
-						double newWidth = mdiContainer.ActualWidth / cols,
-							newHeight = containerHeight / col_count[0],
-							offsetTop = 0,
-							offsetLeft = 0;
-
-						for (int i = 0, col_index = 0, prev_count = 0; i < normalWindows.Count; i++)
-						{
-							if (i >= prev_count + col_count[col_index])
-							{
-								prev_count += col_count[col_index++];
-								offsetLeft += newWidth;
-								offsetTop = 0;
-								newHeight = containerHeight / col_count[col_index];
-							}
-
-							MdiChild mdiChild = normalWindows[i];
-							if (mdiChild.Resizable)
-							{
-								mdiChild.Width = newWidth;
-								mdiChild.Height = newHeight;
-							}
-							mdiChild.Position = new Point(offsetLeft, offsetTop);
-							offsetTop += newHeight;
-						}
-					}
+					// With no normal windows (all minimised) there is nothing to tile; this previously divided by zero.
+					if (normalWindows.Count > 0)
+						TileInColumns(normalWindows, normalWindows.Count / (int)Math.Sqrt(normalWindows.Count), mdiContainer.ActualWidth, containerHeight);
 					break;
 			}
 			mdiContainer.InvalidateSize();
 			mdiContainer.MdiLayout = MdiLayout.ArrangeIcons;
+		}
+
+		/// <summary>
+		/// Tiles the windows into the given number of columns, filling each column from the top.
+		/// </summary>
+		/// <param name="windows">The windows to tile, in display order. Must not be empty.</param>
+		/// <param name="cols">The number of columns.</param>
+		/// <param name="width">The total width available.</param>
+		/// <param name="height">The total height available.</param>
+		private static void TileInColumns(List<MdiChild> windows, int cols, double width, double height)
+		{
+			int rows = windows.Count / cols;
+
+			List<int> windowsPerColumn = new List<int>();
+			for (int i = 0; i < cols; i++)
+			{
+				if (windows.Count % cols > cols - i - 1)
+					windowsPerColumn.Add(rows + 1);
+				else
+					windowsPerColumn.Add(rows);
+			}
+
+			double newWidth = width / cols,
+				newHeight = height / windowsPerColumn[0],
+				offsetTop = 0,
+				offsetLeft = 0;
+
+			for (int i = 0, col_index = 0, prev_count = 0; i < windows.Count; i++)
+			{
+				if (i >= prev_count + windowsPerColumn[col_index])
+				{
+					prev_count += windowsPerColumn[col_index++];
+					offsetLeft += newWidth;
+					offsetTop = 0;
+					newHeight = height / windowsPerColumn[col_index];
+				}
+
+				MdiChild mdiChild = windows[i];
+				if (mdiChild.Resizable)
+				{
+					mdiChild.Width = newWidth;
+					mdiChild.Height = newHeight;
+				}
+				mdiChild.Position = new Point(offsetLeft, offsetTop);
+				offsetTop += newHeight;
+			}
 		}
 
 		/// <summary>
