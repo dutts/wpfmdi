@@ -51,6 +51,14 @@ namespace WPF.MDI.Tests
 		}
 
 		/// <summary>
+		/// Gets the canvas that holds the container's child windows.
+		/// </summary>
+		public static Canvas CanvasOf(MdiContainer container)
+		{
+			return (Canvas)ScrollViewerOf(container).Content;
+		}
+
+		/// <summary>
 		/// Returns true if the dictionary was loaded from the named theme file (for example "Aero.xaml").
 		/// </summary>
 		public static bool IsTheme(ResourceDictionary dictionary, string fileName)
