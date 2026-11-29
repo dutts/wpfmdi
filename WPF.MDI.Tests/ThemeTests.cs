@@ -127,6 +127,28 @@ namespace WPF.MDI.Tests
 		}
 
 		[Test]
+		public void GenericTheme_AppliesTemplateToChildren()
+		{
+			MdiContainer container = new MdiContainer();
+			container.Theme = ThemeType.Luna;
+			container.Theme = ThemeType.Generic;
+			MdiChild child = new MdiChild { Title = "Window 1" };
+			container.Children.Add(child);
+			Window window = WpfTestHelper.ShowInWindow(container);
+			try
+			{
+				WpfTestHelper.DoEvents();
+
+				Assert.That(child.Template, Is.Not.Null);
+				Assert.That(child.ActualWidth, Is.GreaterThan(0));
+			}
+			finally
+			{
+				window.Close();
+			}
+		}
+
+		[Test]
 		public void Theme_AppliesStyleToChildren()
 		{
 			MdiContainer container = new MdiContainer();
